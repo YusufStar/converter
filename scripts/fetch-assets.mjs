@@ -1,6 +1,6 @@
 // Puts the big runtime assets into public/ so the site serves them from its own origin (no
-// third-party request at runtime): the background-removal model (src/lib/ml/model.json) and
-// the OCR language files (src/lib/ml/tessdata.json). Runs before `dev` and `build`; downloads
+// third-party request at runtime): the background-removal and upscaling models
+// (src/lib/ml/model.json, src/lib/ml/upscale-model.json) and the OCR language files (src/lib/ml/tessdata.json). Runs before `dev` and `build`; downloads
 // only what's missing, checks every file against its pinned SHA-256, removes stale files.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -10,11 +10,12 @@ import { dirname, join } from "node:path";
 const root = new URL("../", import.meta.url).pathname;
 const json = async (path) => JSON.parse(await readFile(join(root, path), "utf8"));
 const model = await json("src/lib/ml/model.json");
+const upscaleModel = await json("src/lib/ml/upscale-model.json");
 const tessdata = await json("src/lib/ml/tessdata.json");
 
 /** Everything to place under public/: { dest, url, sha256, bytes }. */
 const assets = [
-  { dest: `models/${model.file}`, url: model.source, sha256: model.sha256, bytes: model.bytes },
+  ...[model, upscaleModel].map((m) => ({ dest: `models/${m.file}`, url: m.source, sha256: m.sha256, bytes: m.bytes })),
   ...Object.entries(tessdata.files).map(([code, f]) => ({
     dest: `${tessdata.dir}/${code}.traineddata.gz`,
     url: tessdata.source.replaceAll("{code}", code),

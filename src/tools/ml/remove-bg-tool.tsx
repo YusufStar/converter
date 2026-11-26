@@ -3,73 +3,19 @@ import type { EngineProps } from "../../engines";
 import { formatBytes, splitName } from "../../lib/files";
 import { useT } from "../../lib/i18n";
 import { decodeImage } from "../../lib/image/decode";
-import { canvasToBlob, ctx2d, encodeCanvas, makeCanvas } from "../../lib/image/encode";
+import { encodeCanvas } from "../../lib/image/encode";
 import { MODEL } from "../../lib/ml/rembg";
 import { composite, modelCached, modelStatus, releaseModel, subjectMask, warmModel, type Backdrop } from "../../lib/ml/rembg-engine";
-import { useObjectUrl } from "../../lib/use-object-url";
 import { useQueue, type Output } from "../../lib/use-queue";
 import { FileInput } from "../../ui/files";
 import { ColorField, Field, Segmented, Slider, Switch } from "../../ui/kit";
 import { Results } from "../../ui/results";
 import { RunButton, ToolLayout } from "../../ui/tool-layout";
-import { EngineLine, IMAGE_INPUT, IMAGE_LABEL, bytesOf, useStore } from "./common";
+import { Compare, IMAGE_INPUT, IMAGE_LABEL, ModelLine, beforePreview, bytesOf, useStore } from "./common";
 import { s } from "./strings";
 
 type Kind = Backdrop["kind"];
 type Format = "png" | "webp";
-
-/** Small copy of the original for the before/after slider (any input format, EXIF-upright). */
-async function beforePreview(source: CanvasImageSource, width: number, height: number): Promise<Blob> {
-  const k = Math.min(1, 1600 / Math.max(width, height));
-  const c = makeCanvas(Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k)));
-  const g = ctx2d(c);
-  g.imageSmoothingQuality = "high";
-  g.drawImage(source, 0, 0, c.width, c.height);
-  return canvasToBlob(c, "image/webp", 0.85);
-}
-
-/** Before/after slider over a checkerboard. */
-function Compare({ before, after }: { before: Blob; after: Blob }) {
-  const t = useT(s);
-  const b = useObjectUrl(before);
-  const a = useObjectUrl(after);
-  const [pos, setPos] = useState(50);
-  if (!a || !b) return null;
-  return (
-    <div className="checker relative w-full overflow-hidden rounded-xl border border-line select-none" data-testid="compare">
-      <img src={a} alt={t("after")} className="mx-auto block h-auto max-h-[60vh] w-full object-contain" draggable={false} />
-      <img
-        src={b}
-        alt={t("before")}
-        className="pointer-events-none absolute inset-0 size-full object-contain"
-        style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
-        draggable={false}
-      />
-      <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" style={{ left: `${pos}%` }} />
-      <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-medium text-white">{t("before")}</span>
-      <span className="pointer-events-none absolute top-2 right-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-medium text-white">{t("after")}</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={pos}
-        onChange={(e) => setPos(Number(e.target.value))}
-        aria-label={t("compare")}
-        className="absolute inset-0 size-full cursor-ew-resize opacity-0"
-      />
-    </div>
-  );
-}
-
-function ModelLine({ cached }: { cached: boolean }) {
-  const t = useT(s);
-  const st = useStore(modelStatus);
-  if (st.phase === "idle") return cached ? null : <EngineLine phase="ready" text={t("modelNotCached", { size: formatBytes(MODEL.bytes) })} />;
-  if (st.phase === "download") return <EngineLine phase="busy" text={t("modelDownload", bytesOf(st.loaded, st.total))} progress={st.total ? st.loaded / st.total : 0} />;
-  if (st.phase === "starting") return <EngineLine phase="busy" text={t("modelStarting")} />;
-  if (st.phase === "error") return <EngineLine phase="error" text={t("modelError", { error: st.error ?? "" })} />;
-  return <EngineLine phase="ready" text={t("modelReady", { backend: st.backend ?? "" })} />;
-}
 
 export default function RemoveBgTool({ meta }: EngineProps) {
   const t = useT(s);
@@ -132,7 +78,7 @@ export default function RemoveBgTool({ meta }: EngineProps) {
       settings={
         <>
           <Field label={t("model")} hint={t("modelHint", { size: formatBytes(MODEL.bytes) })}>
-            <ModelLine cached={cached} />
+            <ModelLine status={modelStatus} bytes={MODEL.bytes} cached={cached} />
           </Field>
           <Field label={t("background")}>
             <Segmented<Kind>

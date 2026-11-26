@@ -4,9 +4,15 @@ import * as ort from "onnxruntime-web";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url";
 import { cachedDownload } from "./download";
-import type { ModelInfo } from "./rembg";
 
-export type Request = { id: number } & ({ type: "load"; model: ModelInfo } | { type: "run"; input: Float32Array; size: number });
+export interface OrtModel {
+  url: string;
+  bytes: number;
+  /** fp16 weights: WebGPU only where the adapter has shader-f16. */
+  fp16?: boolean;
+}
+
+export type Request = { id: number } & ({ type: "load"; model: OrtModel } | { type: "run"; input: Float32Array; dims: number[] });
 
 export type Reply =
   | { type: "progress"; phase: "download" | "starting"; loaded: number; total: number }
@@ -20,15 +26,15 @@ ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(8, nav
 const post = (msg: Reply, transfer: Transferable[] = []) => self.postMessage(msg, { transfer });
 
 type Gpu = { requestAdapter(): Promise<{ features: Set<string> } | null> };
-/** WebGPU with fp16 shaders (the model is fp16). */
-const hasGpu = async () => {
+/** A WebGPU adapter, with fp16 shaders when the model needs them. */
+const hasGpu = async (fp16 = false) => {
   const adapter = await (navigator as Navigator & { gpu?: Gpu }).gpu?.requestAdapter().catch(() => null);
-  return Boolean(adapter?.features.has("shader-f16"));
+  return Boolean(adapter && (!fp16 || adapter.features.has("shader-f16")));
 };
 
 let loaded: Promise<{ session: ort.InferenceSession; backend: string }> | null = null;
 
-function load(model: ModelInfo) {
+function load(model: OrtModel) {
   loaded ??= (async () => {
     const bytes = await cachedDownload(model.url, (l, total) => post({ type: "progress", phase: "download", loaded: l, total }), model.bytes);
     post({ type: "progress", phase: "starting", loaded: 0, total: 0 });
@@ -39,7 +45,7 @@ function load(model: ModelInfo) {
         logSeverityLevel: 3,
       });
     // The GPU is several times faster; wasm when there's none or it can't take the model.
-    if (await hasGpu()) {
+    if (await hasGpu(model.fp16)) {
       const session = await create("webgpu").catch(() => null);
       if (session) return { session, backend: "WebGPU" };
     }
@@ -61,11 +67,11 @@ self.onmessage = ({ data: req }: MessageEvent<Request>) => {
       }
       if (!loaded) throw new Error("The model isn't loaded");
       const { session } = await loaded;
-      const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", req.input, [1, 3, req.size, req.size]) });
+      const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", req.input, req.dims) });
       const tensor = out[session.outputNames[0]];
-      const mask = (tensor.data as Float32Array).slice();
+      const data = (tensor.data as Float32Array).slice();
       tensor.dispose();
-      post({ type: "done", id: req.id, result: mask }, [mask.buffer]);
+      post({ type: "done", id: req.id, result: data }, [data.buffer]);
     })
     .catch((e: unknown) => post({ type: "error", id: req.id, error: e instanceof Error ? e.message : String(e) }));
 };

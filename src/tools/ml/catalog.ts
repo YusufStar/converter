@@ -94,4 +94,35 @@ export const tools: ToolMeta[] = [
     formats: ["PNG", "WEBP", "JPG", "HEIC"],
     input: IMAGES,
   },
+  {
+    slug: "image-upscaler",
+    group: "image",
+    engine: "ml-upscale",
+    popular: true,
+    name: {
+      en: "AI Image Upscaler",
+      tr: "Yapay Zekâ ile Görsel Büyütme",
+      es: "Ampliar imagen con IA",
+      de: "KI-Bildvergrößerung",
+      fr: "Agrandisseur d’images IA",
+      pt: "Ampliar imagem com IA",
+    },
+    desc: {
+      en: "Enlarge photos 2× or 4× and improve their quality with on-device AI (Real-ESRGAN): sharper detail, less blur, noise and JPEG artefacts.",
+      tr: "Fotoğrafları cihazında çalışan yapay zekâ (Real-ESRGAN) ile 2 ya da 4 kat büyüt ve kalitesini artır: daha net ayrıntı, daha az bulanıklık, gürültü ve JPEG bozulması.",
+      es: "Amplía fotos ×2 o ×4 y mejora su calidad con IA en tu dispositivo (Real-ESRGAN): más detalle, menos desenfoque, ruido y artefactos JPEG.",
+      de: "Vergrößern Sie Fotos 2- oder 4-fach und verbessern Sie ihre Qualität mit KI auf Ihrem Gerät (Real-ESRGAN): schärfere Details, weniger Unschärfe, Rauschen und JPEG-Artefakte.",
+      fr: "Agrandissez vos photos ×2 ou ×4 et améliorez leur qualité avec une IA qui tourne sur votre appareil (Real-ESRGAN) : plus de détails, moins de flou, de bruit et d’artefacts JPEG.",
+      pt: "Amplie fotos 2× ou 4× e melhore a qualidade com IA no seu dispositivo (Real-ESRGAN): mais detalhes, menos desfoque, ruído e artefatos de JPEG.",
+    },
+    keywords:
+      "upscale upscaler image upscaler ai upscale enlarge image increase resolution enhance photo quality super resolution real-esrgan esrgan sharpen 4x 2x hd " +
+      "görsel büyütme resim büyütme fotoğraf büyüt çözünürlük artır kalite artır fotoğraf iyileştir netleştir yapay zeka hd " +
+      "ampliar imagen aumentar resolución mejorar calidad de foto escalar imagen ia " +
+      "bild vergrößern auflösung erhöhen bildqualität verbessern hochskalieren ki " +
+      "agrandir image augmenter la résolution améliorer la qualité photo ia " +
+      "ampliar imagem aumentar resolução melhorar qualidade da foto ia",
+    formats: ["PNG", "JPG", "WEBP", "HEIC"],
+    input: IMAGES,
+  },
 ];

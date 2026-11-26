@@ -2,9 +2,12 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { AlertCircle, Check, Copy, Info, Loader2 } from "lucide-react";
 import { formatBytes } from "../../lib/files";
 import { useT } from "../../lib/i18n";
+import { canvasToBlob, ctx2d, makeCanvas } from "../../lib/image/encode";
 import type { Store } from "../../lib/ml/download";
+import type { ModelStatus } from "../../lib/ml/ort-engine";
 import { OCR_LANGS } from "../../lib/ml/ocr";
 import { ocrStatus } from "../../lib/ml/ocr-engine";
+import { useObjectUrl } from "../../lib/use-object-url";
 import type { Output } from "../../lib/use-queue";
 import { Button, Field, ProgressBar, Segmented, cx } from "../../ui/kit";
 import { ui } from "../../ui/strings";
@@ -159,4 +162,58 @@ export function useTextPreview(outputs: Output[]) {
   ) : null;
 
   return { extra, preview };
+}
+
+/** Small copy of the original for the before/after slider (any input format, EXIF-upright). */
+export async function beforePreview(source: CanvasImageSource, width: number, height: number): Promise<Blob> {
+  const k = Math.min(1, 1600 / Math.max(width, height));
+  const c = makeCanvas(Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k)));
+  const g = ctx2d(c);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(source, 0, 0, c.width, c.height);
+  return canvasToBlob(c, "image/webp", 0.85);
+}
+
+/** Before/after slider over a checkerboard. */
+export function Compare({ before, after }: { before: Blob; after: Blob }) {
+  const t = useT(s);
+  const b = useObjectUrl(before);
+  const a = useObjectUrl(after);
+  const [pos, setPos] = useState(50);
+  if (!a || !b) return null;
+  return (
+    <div className="checker relative w-full overflow-hidden rounded-xl border border-line select-none" data-testid="compare">
+      <img src={a} alt={t("after")} className="mx-auto block h-auto max-h-[60vh] w-full object-contain" draggable={false} />
+      <img
+        src={b}
+        alt={t("before")}
+        className="pointer-events-none absolute inset-0 size-full object-contain"
+        style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
+        draggable={false}
+      />
+      <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" style={{ left: `${pos}%` }} />
+      <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-medium text-white">{t("before")}</span>
+      <span className="pointer-events-none absolute top-2 right-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-medium text-white">{t("after")}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={pos}
+        onChange={(e) => setPos(Number(e.target.value))}
+        aria-label={t("compare")}
+        className="absolute inset-0 size-full cursor-ew-resize opacity-0"
+      />
+    </div>
+  );
+}
+
+/** Download / start-up / ready line for an ONNX model (see lib/ml/ort-engine). */
+export function ModelLine({ status, bytes, cached }: { status: Store<ModelStatus>; bytes: number; cached: boolean }) {
+  const t = useT(s);
+  const st = useStore(status);
+  if (st.phase === "idle") return cached ? null : <EngineLine phase="ready" text={t("modelNotCached", { size: formatBytes(bytes) })} />;
+  if (st.phase === "download") return <EngineLine phase="busy" text={t("modelDownload", bytesOf(st.loaded, st.total))} progress={st.total ? st.loaded / st.total : 0} />;
+  if (st.phase === "starting") return <EngineLine phase="busy" text={t("modelStarting")} />;
+  if (st.phase === "error") return <EngineLine phase="error" text={t("modelError", { error: st.error ?? "" })} />;
+  return <EngineLine phase="ready" text={t("modelReady", { backend: st.backend ?? "" })} />;
 }

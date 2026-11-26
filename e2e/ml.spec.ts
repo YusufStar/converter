@@ -197,3 +197,36 @@ test("remove-background runs on the GPU where WebGPU is available", async ({ bas
     await browser.close();
   }
 });
+
+test("image-upscaler enlarges ×2 and ×4, keeps the picture, shows a before/after slider", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openTool(page, "image-upscaler");
+  await uploadFiles(page, ["ml-object.jpg"]);
+  await radio(page, "×2");
+  const t0 = Date.now();
+  await runAndWait(page, 180_000);
+  console.log(`  image-upscaler ×2 of 320×240 (5 MB model download + inference): ${Date.now() - t0} ms`);
+  await noHorizontalScroll(page);
+  await expect(page.getByTestId("compare")).toBeVisible();
+  await expect(page.getByTestId("engine-status")).toContainText("Model ready");
+  const out = await downloadOne(page);
+  expect(out.name).toBe("ml-object-2x.png");
+  expect(sniff(out.bytes)).toBe("png");
+  expect(imageSize(out.bytes)).toEqual({ width: 640, height: 480 });
+  const img = await rgba(out.bytes);
+  const centre = img.at(320, 240);
+  expect(centre[0]).toBeGreaterThan(200); // still the orange ball
+  expect(centre[2]).toBeLessThan(120);
+  expect(img.at(4, 4)[3]).toBe(255);
+
+  await radio(page, "×4");
+  await radio(page, "JPG");
+  await runAndWait(page, 180_000);
+  const big = await downloadOne(page);
+  expect(big.name).toBe("ml-object-4x.jpg");
+  expect(sniff(big.bytes)).toBe("jpg");
+  expect(imageSize(big.bytes)).toEqual({ width: 1280, height: 960 });
+  expect(errors).toEqual([]);
+});
